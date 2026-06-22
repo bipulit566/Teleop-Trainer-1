@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Teleop Trainer — PrismaX Style Robot Arm Sim</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap');
+
+  :root{
+    --bg-0:#0B0F14;
+    --bg-1:#10161D;
+    --bg-2:#161D26;
+    --line:#232C37;
+    --ink:#E8E6E1;
+    --ink-dim:#8B96A3;
+    --signal:#FF6B35;
+    --signal-dim:#A8482280;
+    --data:#4FD1C5;
+    --ok:#FFB627;
+    --danger:#FF4D6D;
+    --mono:'Space Mono', monospace;
+    --sans:'Inter', system-ui, sans-serif;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    width:100%; height:100%; overflow:hidden;
+    background:var(--bg-0); color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  #app{
+    position:relative; width:100%; height:100vh;
+    display:flex; flex-direction:column;
+  }
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 18px;
+    border-bottom:1px solid var(--line);
+    background:var(--bg-1);
+    flex-shrink:0;
+    z-index:10;
+  }
+  .brand{
+    display:flex; align-items:center; gap:10px;
+  }
+  .brand-mark{
+    width:10px; height:10px; border-radius:50%;
+    background:var(--signal);
+    box-shadow:0 0 12px var(--signal);
+    flex-shrink:0;
+  }
+  .brand-text{
+    font-family:var(--mono); font-size:13px; letter-spacing:0.08em;
+    color:var(--ink); text-transform:uppercase;
+  }
+  .brand-text span{color:var(--ink-dim); font-weight:400;}
+  .session-stat{
+    display:flex; gap:18px; align-items:center;
+  }
+  .stat{
+    font-family:var(--mono); font-size:12px; color:var(--ink-dim);
+    display:flex; align-items:center; gap:6px;
+  }
+  .stat b{ color:var(--data); font-size:14px; font-weight:700;}
+
+  /* ---------- Game area ---------- */
+  .stage-wrap{
+    flex:1; position:relative; overflow:hidden;
+    display:flex;
+  }
+
+  canvas{
+    display:block; touch-action:none;
+  }
+
+  /* ---------- Side HUD ---------- */
+  .hud{
+    width:240px; flex-shrink:0;
+    background:var(--bg-1);
+    border-left:1px solid var(--line);
+    padding:18px 16px;
+    display:flex; flex-direction:column; gap:18px;
+    overflow-y:auto;
+  }
+  .hud-block{
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:12px;
+    background:var(--bg-2);
+  }
+  .hud-label{
+    font-family:var(--mono); font-size:10px; letter-spacing:0.1em;
+    color:var(--ink-dim); text-transform:uppercase; margin-bottom:8px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .episodes-count{
+    font-family:var(--mono); font-size:32px; font-weight:700; color:var(--data);
+    line-height:1;
+  }
+  .episodes-sub{
+    font-size:11px; color:var(--ink-dim); margin-top:4px;
+  }
+  .control-hint{
+    font-size:11px; color:var(--ink-dim); line-height:1.6;
+  }
+  .control-hint b{color:var(--ink); font-weight:600;}
+  .joint-bar-row{
+    display:flex; align-items:center; gap:8px; margin-bottom:8px;
+  }
+  .joint-bar-label{
+    font-family:var(--mono); font-size:10px; color:var(--ink-dim); width:46px; flex-shrink:0;
+  }
+  .joint-bar-track{
+    flex:1; height:5px; background:var(--bg-0); border-radius:3px; overflow:hidden;
+    border:1px solid var(--line);
+  }
+  .joint-bar-fill{
+    height:100%; background:var(--signal); border-radius:3px;
+    transition:width 0.05s linear;
+  }
+  .task-desc{
+    font-size:12px; color:var(--ink); line-height:1.5;
+  }
+  .task-desc .target-tag{
+    color:var(--ok); font-weight:600;
+  }
+
+  .reset-btn{
+    width:100%; padding:10px;
+    background:var(--bg-2); border:1px solid var(--line); border-radius:6px;
+    color:var(--ink-dim); font-family:var(--mono); font-size:11px;
+    letter-spacing:0.05em; cursor:pointer; text-transform:uppercase;
+    transition:all 0.15s;
+  }
+  .reset-btn:hover{
+    border-color:var(--signal); color:var(--ink);
+  }
+
+  /* ---------- Bottom control bar (mobile-first touch controls) ---------- */
+  .controls{
+    flex-shrink:0;
+    background:var(--bg-1);
+    border-top:1px solid var(--line);
+    padding:12px 14px 16px;
+    display:flex; gap:10px; align-items:center;
+    z-index:10;
+  }
+  .pad{
+    display:grid; grid-template-columns:1fr 1fr; gap:6px;
+    flex:1;
+  }
+  .pad-btn{
+    background:var(--bg-2); border:1px solid var(--line); border-radius:8px;
+    color:var(--ink); font-family:var(--mono); font-size:11px;
+    padding:11px 6px; text-align:center; cursor:pointer;
+    user-select:none; -webkit-user-select:none;
+    transition:background 0.1s, border-color 0.1s;
+    letter-spacing:0.03em;
+  }
+  .pad-btn:active, .pad-btn.active{
+    background:var(--signal-dim); border-color:var(--signal); color:#fff;
+  }
+  .grip-btn{
+    flex-shrink:0;
+    width:88px; height:74px;
+    background:var(--bg-2); border:2px solid var(--data);
+    border-radius:10px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-family:var(--mono); font-size:11px; color:var(--data);
+    cursor:pointer; user-select:none; -webkit-user-select:none;
+    gap:4px; letter-spacing:0.04em;
+    transition:background 0.1s;
+  }
+  .grip-btn.engaged{
+    background:rgba(79,209,197,0.18);
+  }
+  .grip-icon{font-size:20px;}
+
+  /* ---------- Banners / toasts ---------- */
+  .toast{
+    position:absolute; top:18px; left:50%; transform:translate(-50%,-12px);
+    background:var(--bg-2); border:1px solid var(--ok);
+    color:var(--ok); font-family:var(--mono); font-size:13px;
+    padding:9px 18px; border-radius:6px; letter-spacing:0.03em;
+    opacity:0; pointer-events:none; z-index:20;
+    transition:opacity 0.25s, transform 0.25s;
+    white-space:nowrap;
+  }
+  .toast.show{
+    opacity:1; transform:translate(-50%,0);
+  }
+  .toast.fail{
+    border-color:var(--danger); color:var(--danger);
+  }
+
+  .intro-overlay{
+    position:absolute; inset:0; background:rgba(11,15,20,0.94);
+    display:flex; align-items:center; justify-content:center;
+    z-index:30; padding:24px;
+  }
+  .intro-card{
+    max-width:420px; text-align:left;
+  }
+  .intro-eyebrow{
+    font-family:var(--mono); font-size:11px; color:var(--signal);
+    letter-spacing:0.12em; text-transform:uppercase; margin-bottom:10px;
+  }
+  .intro-title{
+    font-size:26px; font-weight:800; line-height:1.2; margin-bottom:14px;
+    color:var(--ink);
+  }
+  .intro-title em{
+    color:var(--data); font-style:normal;
+  }
+  .intro-body{
+    font-size:14px; color:var(--ink-dim); line-height:1.6; margin-bottom:22px;
+  }
+  .intro-body b{color:var(--ink);}
+  .intro-start{
+    background:var(--signal); color:#0B0F14; border:none;
+    font-family:var(--mono); font-size:13px; font-weight:700;
+    padding:13px 26px; border-radius:7px; cursor:pointer;
+    letter-spacing:0.04em; text-transform:uppercase;
+    box-shadow:0 0 24px rgba(255,107,53,0.35);
+  }
+  .intro-start:active{transform:scale(0.98);}
+
+  @media (max-width: 760px){
+    .hud{display:none;}
+    .topbar{padding:10px 12px;}
+    .brand-text{font-size:11px;}
+    .session-stat{gap:12px;}
+    .stat{font-size:11px;}
+    .intro-title{font-size:21px;}
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">Teleop Trainer <span>// arm control demo</span></div>
+    </div>
+    <div class="session-stat">
+      <div class="stat">EP <b id="topEpisodes">0</b></div>
+      <div class="stat">RUN <b id="topAttempt">1</b></div>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="stage"></canvas>
+
+    <div class="hud">
+      <div class="hud-block">
+        <div class="hud-label">Episodes Recorded</div>
+        <div class="episodes-count" id="hudEpisodes">0</div>
+        <div class="episodes-sub">Each successful pick-and-place is logged as one training episode — same idea PrismaX uses to turn human teleop into robot learning data.</div>
+      </div>
+
+      <div class="hud-block">
+        <div class="hud-label">Current Task</div>
+        <div class="task-desc" id="hudTask">Pick up the <span class="target-tag">block</span> and place it in the <span class="target-tag">marked zone</span>.</div>
+      </div>
+
+      <div class="hud-block">
+        <div class="hud-label">Joint State</div>
+        <div class="joint-bar-row">
+          <div class="joint-bar-label">BASE</div>
+          <div class="joint-bar-track"><div class="joint-bar-fill" id="barBase" style="width:50%"></div></div>
+        </div>
+        <div class="joint-bar-row">
+          <div class="joint-bar-label">ELBOW</div>
+          <div class="joint-bar-track"><div class="joint-bar-fill" id="barElbow" style="width:50%"></div></div>
+        </div>
+        <div class="joint-bar-row">
+          <div class="joint-bar-label">WRIST</div>
+          <div class="joint-bar-track"><div class="joint-bar-fill" id="barWrist" style="width:50%"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-block">
+        <div class="hud-label">Controls</div>
+        <div class="control-hint">
+          <b>← →</b> rotate base<br>
+          <b>↑ ↓</b> raise / lower elbow<br>
+          <b>A / D</b> wrist angle<br>
+          <b>Space</b> grip / release<br>
+          Or use the on-screen pad below.
+        </div>
+      </div>
+
+      <button class="reset-btn" id="resetBtn">Reset Arm</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="pad">
+      <div class="pad-btn" data-action="base-" >◀ BASE</div>
+      <div class="pad-btn" data-action="base+">BASE ▶</div>
+      <div class="pad-btn" data-action="elbow+">▲ ELBOW</div>
+      <div class="pad-btn" data-action="elbow-">▼ ELBOW</div>
+      <div class="pad-btn" data-action="wrist-">◀ WRIST</div>
+      <div class="pad-btn" data-action="wrist+">WRIST ▶</div>
+    </div>
+    <div class="grip-btn" id="gripBtn">
+      <div class="grip-icon">⛶</div>
+      <div>GRIP</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Episode recorded</div>
+
+  <div class="intro-overlay" id="introOverlay">
+    <div class="intro-card">
+      <div class="intro-eyebrow">Teleoperation, in miniature</div>
+      <div class="intro-title">You're the <em>operator</em>.<br>The arm only does what you tell it.</div>
+      <div class="intro-body">
+        This is the basic loop behind teleoperation data collection: a human controls a robot arm joint-by-joint to complete a task, and every clean run becomes a labeled training episode.<br><br>
+        Move the <b>base</b>, <b>elbow</b>, and <b>wrist</b> to pick up the block, then place it in the marked zone. Drop it cleanly to record an episode.
+      </div>
+      <button class="intro-start" id="introStart">Start Teleop Session</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const hudEpisodes = document.getElementById('hudEpisodes');
+  const topEpisodes = document.getElementById('topEpisodes');
+  const topAttempt = document.getElementById('topAttempt');
+  const hudTask = document.getElementById('hudTask');
+  const barBase = document.getElementById('barBase');
+  const barElbow = document.getElementById('barElbow');
+  const barWrist = document.getElementById('barWrist');
+  const toast = document.getElementById('toast');
+  const gripBtn = document.getElementById('gripBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const introOverlay = document.getElementById('introOverlay');
+  const introStart = document.getElementById('introStart');
+
+  let W, H, DPR;
+  function resize(){
+    const wrap = canvas.parentElement;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = wrap.clientWidth;
+    H = wrap.clientHeight;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    placeScene();
+  }
+
+  // ---------- Arm model ----------
+  // Angles in radians. base: rotation of shoulder pivot around origin (visually horizontal sweep)
+  // We render a simple 2-link arm (shoulder->elbow->wrist->gripper) from a fixed base point.
+  const arm = {
+    baseX: 0, baseY: 0, // set in placeScene
+    baseAngle: Math.PI * 0.5,   // controls overall horizontal sweep (visualized as base rotation)
+    shoulderLen: 0,
+    elbowAngle: -0.9,    // relative angle at elbow
+    elbowLen: 0,
+    wristAngle: 0,       // wrist rotation, affects gripper orientation
+    gripOpen: true,
+    holding: false
+  };
+
+  const limits = {
+    base: [0.15, Math.PI - 0.15],
+    elbow: [-2.4, -0.15],
+    wrist: [-1.4, 1.4]
+  };
+
+  let block = { x:0, y:0, r:16, picked:false, settled:true };
+  let zone = { x:0, y:0, r:34 };
+  let episodes = 0;
+  let attempt = 1;
+  let particles = [];
+
+  function rand(a,b){ return a + Math.random()*(b-a); }
+
+  function placeScene(){
+    arm.baseX = W * 0.28;
+    arm.baseY = H * 0.86;
+    arm.shoulderLen = Math.min(H,W) * 0.30;
+    arm.elbowLen = Math.min(H,W) * 0.26;
+    if (block.fresh !== false) spawnBlock();
+    spawnZone();
+  }
+
+  function spawnBlock(){
+    block.x = rand(W*0.42, W*0.62);
+    block.y = H*0.84;
+    block.picked = false;
+    block.settled = true;
+    block.fresh = false;
+  }
+
+  function spawnZone(){
+    zone.x = rand(W*0.72, W*0.86);
+    zone.y = H*0.82;
+  }
+
+  // forward kinematics for gripper tip
+  function getJointPositions(){
+    const shoulderX = arm.baseX;
+    const shoulderY = arm.baseY;
+
+    // baseAngle sweeps the shoulder direction (like a side-view robot arm base rotating in a vertical plane)
+    const shoulderDirX = Math.cos(arm.baseAngle);
+    const shoulderDirY = -Math.sin(arm.baseAngle);
+
+    const elbowX = shoulderX + shoulderDirX * arm.shoulderLen;
+    const elbowY = shoulderY + shoulderDirY * arm.shoulderLen;
+
+    const totalAngle = arm.baseAngle + arm.elbowAngle;
+    const wristX = elbowX + Math.cos(totalAngle) * arm.elbowLen;
+    const wristY = elbowY - Math.sin(totalAngle) * arm.elbowLen;
+
+    const gripDirAngle = totalAngle + arm.wristAngle;
+    const gripperLen = 26;
+    const tipX = wristX + Math.cos(gripDirAngle) * gripperLen;
+    const tipY = wristY - Math.sin(gripDirAngle) * gripperLen;
+
+    return { shoulderX, shoulderY, elbowX, elbowY, wristX, wristY, tipX, tipY, gripDirAngle };
+  }
+
+  // ---------- Input state ----------
+  const keyState = {};
+  const speed = {
+    base: 0.018,
+    elbow: 0.022,
+    wrist: 0.026
+  };
+
+  function clamp(v, lim){ return Math.max(lim[0], Math.min(lim[1], v)); }
+
+  function showToast(msg, fail){
+    toast.textContent = msg;
+    toast.classList.remove('fail');
+    if (fail) toast.classList.add('fail');
+    toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=> toast.classList.remove('show'), 1500);
+  }
+
+  function spawnParticles(x,y,color){
+    for(let i=0;i<14;i++){
+      particles.push({
+        x, y,
+        vx: rand(-2.4,2.4),
+        vy: rand(-3.5,-0.5),
+        life: 1,
+        color
+      });
+    }
+  }
+
+  function tryGrip(){
+    const { tipX, tipY } = getJointPositions();
+    if (!arm.holding){
+      // attempt to pick up
+      const d = Math.hypot(tipX - block.x, tipY - block.y);
+      if (d < 30 && !block.picked){
+        arm.holding = true;
+        block.picked = true;
+        gripBtn.classList.add('engaged');
+      } else {
+        gripBtn.classList.add('engaged');
+        setTimeout(()=>gripBtn.classList.remove('engaged'), 180);
+      }
+    } else {
+      // release
+      arm.holding = false;
+      block.picked = false;
+      gripBtn.classList.remove('engaged');
+      checkPlacement();
+    }
+  }
+
+  function checkPlacement(){
+    const d = Math.hypot(block.x - zone.x, block.y - zone.y);
+    if (d < zone.r){
+      episodes++;
+      hudEpisodes.textContent = episodes;
+      topEpisodes.textContent = episodes;
+      attempt++;
+      topAttempt.textContent = attempt;
+      showToast('+1 EPISODE RECORDED', false);
+      spawnParticles(block.x, block.y, '#FFB627');
+      setTimeout(()=>{
+        spawnBlock();
+        spawnZone();
+      }, 550);
+    } else {
+      attempt++;
+      topAttempt.textContent = attempt;
+      showToast('MISSED ZONE — RUN LOGGED AS FAILURE', true);
+      spawnParticles(block.x, block.y, '#FF4D6D');
+      // let it drop where it is, will need re-pick
+      block.settled = true;
+    }
+  }
+
+  function update(){
+    let dBase=0, dElbow=0, dWrist=0;
+    if (keyState['ArrowLeft']) dBase += speed.base;
+    if (keyState['ArrowRight']) dBase -= speed.base;
+    if (keyState['ArrowUp']) dElbow += speed.elbow;
+    if (keyState['ArrowDown']) dElbow -= speed.elbow;
+    if (keyState['a'] || keyState['A']) dWrist += speed.wrist;
+    if (keyState['d'] || keyState['D']) dWrist -= speed.wrist;
+
+    if (keyState['pad-base-']) dBase += speed.base;
+    if (keyState['pad-base+']) dBase -= speed.base;
+    if (keyState['pad-elbow+']) dElbow += speed.elbow;
+    if (keyState['pad-elbow-']) dElbow -= speed.elbow;
+    if (keyState['pad-wrist-']) dWrist += speed.wrist;
+    if (keyState['pad-wrist+']) dWrist -= speed.wrist;
+
+    arm.baseAngle = clamp(arm.baseAngle + dBase, limits.base);
+    arm.elbowAngle = clamp(arm.elbowAngle + dElbow, limits.elbow);
+    arm.wristAngle = clamp(arm.wristAngle + dWrist, limits.wrist);
+
+    const baseRange = limits.base[1]-limits.base[0];
+    const elbowRange = limits.elbow[1]-limits.elbow[0];
+    const wristRange = limits.wrist[1]-limits.wrist[0];
+    barBase.style.width = (100*(arm.baseAngle-limits.base[0])/baseRange) + '%';
+    barElbow.style.width = (100*(arm.elbowAngle-limits.elbow[0])/elbowRange) + '%';
+    barWrist.style.width = (100*(arm.wristAngle-limits.wrist[0])/wristRange) + '%';
+
+    if (arm.holding){
+      const { tipX, tipY } = getJointPositions();
+      block.x = tipX;
+      block.y = tipY;
+    }
+
+    for (let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life -= 0.025;
+      if (p.life <= 0) particles.splice(i,1);
+    }
+  }
+
+  function drawGround(){
+    ctx.fillStyle = '#10161D';
+    ctx.fillRect(0,0,W,H);
+
+    // grid floor
+    ctx.strokeStyle = 'rgba(79,209,197,0.06)';
+    ctx.lineWidth = 1;
+    const floorY = H*0.92;
+    ctx.beginPath();
+    ctx.moveTo(0, floorY);
+    ctx.lineTo(W, floorY);
+    ctx.stroke();
+
+    for(let x=0;x<W;x+=40){
+      ctx.beginPath();
+      ctx.moveTo(x, floorY);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+
+    // base platform
+    ctx.fillStyle = '#1B232D';
+    ctx.fillRect(arm.baseX-46, arm.baseY-6, 92, 22);
+    ctx.strokeStyle = '#2A3441';
+    ctx.strokeRect(arm.baseX-46, arm.baseY-6, 92, 22);
+  }
+
+  function drawZone(){
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([6,5]);
+    ctx.strokeStyle = '#FFB627';
+    ctx.lineWidth = 2;
+    ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,182,39,0.07)';
+    ctx.fill();
+    ctx.fillStyle = '#FFB627';
+    ctx.font = '10px "Space Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('TARGET ZONE', zone.x, zone.y + zone.r + 16);
+    ctx.restore();
+  }
+
+  function drawBlock(){
+    if (block.picked) return; // drawn attached to gripper instead
+    ctx.save();
+    ctx.fillStyle = '#4FD1C5';
+    ctx.shadowColor = 'rgba(79,209,197,0.5)';
+    ctx.shadowBlur = 14;
+    roundRect(block.x-block.r, block.y-block.r, block.r*2, block.r*2, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function roundRect(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+
+  function drawArm(){
+    const { shoulderX, shoulderY, elbowX, elbowY, wristX, wristY, tipX, tipY, gripDirAngle } = getJointPositions();
+
+    ctx.lineCap = 'round';
+
+    // upper link
+    ctx.strokeStyle = '#3A4654';
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(elbowX, elbowY);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FF6B35';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(elbowX, elbowY);
+    ctx.stroke();
+
+    // lower link
+    ctx.strokeStyle = '#3A4654';
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(elbowX, elbowY);
+    ctx.lineTo(wristX, wristY);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FF6B35';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(elbowX, elbowY);
+    ctx.lineTo(wristX, wristY);
+    ctx.stroke();
+
+    // joints
+    [[shoulderX,shoulderY,9],[elbowX,elbowY,7],[wristX,wristY,6]].forEach(([x,y,r])=>{
+      ctx.fillStyle = '#0B0F14';
+      ctx.beginPath(); ctx.arc(x,y,r+2,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#E8E6E1';
+      ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    });
+
+    // gripper
+    const gripSpread = arm.holding ? 6 : 12;
+    const perpX = Math.cos(gripDirAngle + Math.PI/2);
+    const perpY = -Math.sin(gripDirAngle + Math.PI/2);
+
+    ctx.strokeStyle = arm.holding ? '#4FD1C5' : '#E8E6E1';
+    ctx.lineWidth = 4;
+    [-1,1].forEach(side=>{
+      const fx = wristX + perpX*gripSpread*side;
+      const fy = wristY + perpY*gripSpread*side;
+      const tx = tipX + perpX*(gripSpread*0.4)*side;
+      const ty = tipY + perpY*(gripSpread*0.4)*side;
+      ctx.beginPath();
+      ctx.moveTo(fx,fy);
+      ctx.lineTo(tx,ty);
+      ctx.stroke();
+    });
+
+    if (block.picked){
+      ctx.save();
+      ctx.fillStyle = '#4FD1C5';
+      ctx.shadowColor = 'rgba(79,209,197,0.6)';
+      ctx.shadowBlur = 16;
+      const r = block.r;
+      ctx.translate(tipX, tipY);
+      roundRect(-r, -r, r*2, r*2, 4);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawParticles(){
+    particles.forEach(p=>{
+      ctx.globalAlpha = Math.max(0,p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,3,0,Math.PI*2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(){
+    update();
+    drawGround();
+    drawZone();
+    drawBlock();
+    drawArm();
+    drawParticles();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Input wiring ----------
+  window.addEventListener('keydown', e=>{
+    keyState[e.key] = true;
+    if (e.key === ' '){ e.preventDefault(); tryGrip(); }
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) e.preventDefault();
+  });
+  window.addEventListener('keyup', e=>{
+    keyState[e.key] = false;
+  });
+
+  document.querySelectorAll('.pad-btn').forEach(btn=>{
+    const action = 'pad-' + btn.dataset.action;
+    const start = (e)=>{ e.preventDefault(); keyState[action]=true; btn.classList.add('active'); };
+    const end = (e)=>{ keyState[action]=false; btn.classList.remove('active'); };
+    btn.addEventListener('touchstart', start, {passive:false});
+    btn.addEventListener('touchend', end);
+    btn.addEventListener('touchcancel', end);
+    btn.addEventListener('mousedown', start);
+    btn.addEventListener('mouseup', end);
+    btn.addEventListener('mouseleave', end);
+  });
+
+  gripBtn.addEventListener('click', tryGrip);
+  gripBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); tryGrip(); }, {passive:false});
+
+  resetBtn.addEventListener('click', ()=>{
+    arm.baseAngle = Math.PI*0.5;
+    arm.elbowAngle = -0.9;
+    arm.wristAngle = 0;
+    arm.holding = false;
+    block.picked = false;
+    spawnBlock();
+  });
+
+  introStart.addEventListener('click', ()=>{
+    introOverlay.style.display = 'none';
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  loop();
+})();
+</script>
+</body>
+</html>
